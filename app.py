@@ -35,7 +35,7 @@ if uploaded_file is not None:
 
     col1, col2 = st.columns(2)
     with col1:
-        st.image(image, caption="ภาพที่อัปโหลด", use_column_width=True)
+        st.image(image, caption="ภาพที่อัปโหลด", use_container_width=True)
 
     # ปุ่มสำหรับเริ่มการวิเคราะห์
     if st.button("🚀 เริ่มการวิเคราะห์"):
@@ -48,7 +48,7 @@ if uploaded_file is not None:
             result_image = Image.fromarray(result_plot[..., ::-1])  # แปลงสี BGR to RGB
 
         with col2:
-            st.image(result_image, caption="ผลการวิเคราะห์โดย AI", use_column_width=True)
+            st.image(result_image, caption="ผลการวิเคราะห์โดย AI", use_container_width=True)
 
         # แสดงรายละเอียดผลลัพธ์ (เบื้องต้น)
         st.subheader("รายละเอียดที่ตรวจพบ:")
