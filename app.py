@@ -10,7 +10,7 @@ st.write("อัปโหลดภาพถ่ายความร้อน (Th
 
 # --- โหลดโมเดล (มุมมอง Programmer) ---
 # วางไฟล์ best.pt ของคุณไว้ในโฟลเดอร์เดียวกับ app.py หรือระบุ Path ให้ถูกต้อง
-MODEL_PATH = '../04_model/best.pt'
+MODEL_PATH = 'best.pt'
 
 # ตรวจสอบว่าไฟล์โมเดลมีอยู่จริงหรือไม่
 if not os.path.exists(MODEL_PATH):
