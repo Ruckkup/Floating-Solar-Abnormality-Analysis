@@ -1,4 +1,3 @@
-อธิบาย code นี้
 "# --- IMPORTS ---
 import streamlit as st
 from ultralytics import YOLO
@@ -237,5 +236,5 @@ Use code with caution.
 IGNORE_WHEN_COPYING_END
 else:
 # Initial instruction message when no files are uploaded
-st.info("Please upload images and set your desired confidence level in the sidebar to begin.")"
+st.info("Please upload images and set your desired confidence level in the sidebar to begin.")
 
