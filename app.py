@@ -5,10 +5,10 @@ from PIL import Image
 import os
 import pandas as pd
 from collections import Counter
-import exiftool # <-- ใช้ ExifTool-vendored ที่ติดตั้งมา
+import exiftool # <-- นี่จะเรียกใช้ PyExifTool ที่เราติดตั้ง
 import tempfile
-import folium # <-- เพิ่มเข้ามา
-from streamlit_folium import st_folium # <-- เพิ่มเข้ามา
+import folium
+from streamlit_folium import st_folium
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
@@ -19,11 +19,12 @@ st.set_page_config(
 
 # --- HELPER FUNCTIONS ---
 
-# --- UPDATED get_gps_data FUNCTION ---
+# --- REVERTED TO THE ROBUST get_gps_data FUNCTION ---
+# This function works perfectly with the system-wide ExifTool provided by Hugging Face
 def get_gps_data(image_path):
     """
-    Extracts GPS data using the self-contained ExifTool-vendored library.
-    This is simpler and more reliable for cloud environments like Hugging Face.
+    Extracts GPS data using the system-wide ExifTool.
+    Hugging Face installs 'libimage-exiftool-perl' via packages.txt, making this work.
     Args:
         image_path (str): The file path of the image.
     Returns:
@@ -31,15 +32,20 @@ def get_gps_data(image_path):
     """
     try:
         with exiftool.ExifToolHelper() as et:
+            # get_metadata returns a list, we take the first element
             metadata = et.get_metadata(image_path)[0]
+    except exiftool.exceptions.ExifToolNotFoundError:
+        st.error("ExifTool not found. Please ensure 'libimage-exiftool-perl' is in packages.txt")
+        return None, None
     except Exception as e:
-        st.warning(f"Could not read metadata: {e}")
+        # Catch other potential errors during metadata read
+        st.warning(f"Could not read metadata for {os.path.basename(image_path)}: {e}")
         return None, None
 
     # --- Parse the extracted metadata ---
     try:
         lat, lon = None, None
-        # Prioritize XMP tags which are common for DJI drones
+        # Prioritize XMP tags common for DJI drones
         if 'XMP:GPSLatitude' in metadata and 'XMP:GPSLongitude' in metadata:
             lat, lon = float(metadata['XMP:GPSLatitude']), float(metadata['XMP:GPSLongitude'])
         # Fallback to the composite tag
@@ -54,6 +60,8 @@ def get_gps_data(image_path):
         return lat, lon
 
     except (ValueError, IndexError, TypeError, KeyError):
+        # This handles cases where GPS tags exist but are corrupted or in an unexpected format
+        st.warning(f"GPS data found for {os.path.basename(image_path)}, but it could not be parsed.")
         return None, None
 
 def make_clickable_link(lat, lon):
@@ -74,20 +82,17 @@ def summarize_detections(results, model):
     summary_text = "⚠️ " + ", ".join([f"{count} {label}" for label, count in summary.items()])
     return summary_text, labels
 
+# --- (ส่วนที่เหลือของโค้ดเหมือนเดิม ไม่ต้องแก้ไข) ---
+
 # --- MODEL LOADING ---
 MODEL_PATH = 'best.pt'
-
 @st.cache_resource
 def load_yolo_model(path):
-    """Loads and caches the YOLO model."""
-    if not os.path.exists(path):
-        return None
+    if not os.path.exists(path): return None
     try:
         model = YOLO(path)
         return model
-    except Exception:
-        return None
-
+    except Exception: return None
 model = load_yolo_model(MODEL_PATH)
 if not model:
     st.error(f"Failed to load model. Please ensure 'best.pt' is in the project directory.")
@@ -95,30 +100,21 @@ if not model:
 
 # --- UI & LAYOUT ---
 st.title("☀️ Floating Solar Abnormality Analysis")
-
-# --- Sidebar for Settings ---
 with st.sidebar:
     st.header("⚙️ Analysis Settings")
-    uploaded_files = st.file_uploader(
-        "Upload thermal images", type=["jpg", "jpeg", "png"], accept_multiple_files=True
-    )
-    confidence_threshold = st.slider(
-        "Confidence Threshold", min_value=0.0, max_value=1.0, value=0.40, step=0.05
-    )
+    uploaded_files = st.file_uploader("Upload thermal images", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
+    confidence_threshold = st.slider("Confidence Threshold", 0.0, 1.0, 0.40, 0.05)
     st.info("The AI will only show results with confidence higher than the selected value.")
 
 # --- MAIN LOGIC ---
 if uploaded_files:
     if st.button(f"🚀 Analyze {len(uploaded_files)} Image(s)"):
-        # Initialization
         all_results_data = []
         abnormality_locations = []
         total_detections_counter = Counter()
         files_with_abnormalities = 0
         progress_bar = st.progress(0, text="Starting analysis...")
-
         for i, uploaded_file in enumerate(uploaded_files):
-            # ... (ส่วนนี้เหมือนเดิม) ...
             progress_text = f"Processing: {uploaded_file.name} ({i + 1}/{len(uploaded_files)})"
             progress_bar.progress((i + 1) / len(uploaded_files), text=progress_text)
             image = Image.open(uploaded_file)
@@ -137,23 +133,18 @@ if uploaded_files:
                     total_detections_counter.update(detected_labels)
                     if latitude is not None and longitude is not None:
                         for label in detected_labels:
-                            abnormality_locations.append({
-                                "latitude": latitude, "longitude": longitude, "type": label
-                            })
+                            abnormality_locations.append({"latitude": latitude, "longitude": longitude, "type": label})
                 
                 all_results_data.append({
-                    "File Name": uploaded_file.name,
-                    "Result": summary_text,
+                    "File Name": uploaded_file.name, "Result": summary_text,
                     "Latitude": f"{latitude:.6f}" if latitude is not None else "N/A",
                     "Longitude": f"{longitude:.6f}" if longitude is not None else "N/A",
                     "Google Maps": make_clickable_link(latitude, longitude)
                 })
             finally:
-                if temp_path and os.path.exists(temp_path):
-                    os.remove(temp_path)
+                if temp_path and os.path.exists(temp_path): os.remove(temp_path)
         progress_bar.empty()
 
-        # --- Display Results Section ---
         st.header("📊 Analysis Report")
         col1, col2 = st.columns(2)
         col1.metric("Total Files Analyzed", f"{len(uploaded_files)}")
@@ -166,45 +157,22 @@ if uploaded_files:
                 with metric_cols[i]:
                     st.metric(label=name, value=f"{count} points")
 
-        # --- NEW Abnormality Map using Folium ---
         if abnormality_locations:
             st.markdown("---")
             st.subheader("📍 Abnormality Location Map (Satellite View)")
             map_df = pd.DataFrame(abnormality_locations)
-            
-            # Find the center of the map
             map_center = [map_df['latitude'].mean(), map_df['longitude'].mean()]
-            
-            # Create a Folium map object
-            m = folium.Map(location=map_center, zoom_start=17) # Adjust zoom as needed
-            
-            # Add Google Satellite tile layer
-            google_satellite = folium.TileLayer(
-                tiles='https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-                attr='Google',
-                name='Google Satellite',
-                overlay=True,
-                control=True
-            )
+            m = folium.Map(location=map_center, zoom_start=17)
+            google_satellite = folium.TileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', attr='Google', name='Google Satellite', overlay=True, control=True)
             google_satellite.add_to(m)
-
-            # Add markers for each abnormality
             for idx, row in map_df.iterrows():
-                folium.Marker(
-                    location=[row['latitude'], row['longitude']],
-                    popup=f"<b>Type:</b> {row['type']}",
-                    tooltip="Click for details"
-                ).add_to(m)
-            
-            # Render the map in Streamlit
+                folium.Marker(location=[row['latitude'], row['longitude']], popup=f"<b>Type:</b> {row['type']}", tooltip="Click for details").add_to(m)
             st_folium(m, width=725, height=500)
             st.info("Each pin represents an abnormality. The pin is placed at the GPS location of the image file.")
         
-        # --- Detailed Results Table ---
         st.markdown("---")
         st.subheader("📄 Detailed Results per File")
         df_results = pd.DataFrame(all_results_data)
         st.markdown(df_results.to_html(escape=False, index=False), unsafe_allow_html=True)
-
 else:
     st.info("Please upload images and set your desired confidence level in the sidebar to begin.")
