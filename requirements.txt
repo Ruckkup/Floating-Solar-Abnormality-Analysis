@@ -1,4 +1,7 @@
 streamlit
 ultralytics
 pandas
-pyexiftool
+Pillow
+folium
+streamlit-folium
+ExifTool-vendored
