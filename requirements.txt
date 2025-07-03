@@ -4,4 +4,4 @@ pandas
 Pillow
 folium
 streamlit-folium
-ExifTool-vendored
+PyExifTool
