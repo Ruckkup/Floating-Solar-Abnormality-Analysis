@@ -1,1 +1,2 @@
 libimage-exiftool-perl
+pip install streamlit-folium
