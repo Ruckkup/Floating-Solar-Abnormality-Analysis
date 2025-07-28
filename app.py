@@ -9,6 +9,8 @@ import exiftool
 import tempfile
 import cv2
 import numpy as np
+import io
+import simplekml
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
