@@ -155,7 +155,7 @@ if analysis_mode == 'Single File Analysis':
         st.info("Please upload a single image in the sidebar to begin.")
 
 # -----------------------------------------------------
-# --- MODE 2: BATCH ANALYSIS (AUTO-RUN) ---
+# --- MODE 2: BATCH ANALYSIS (REVISED WITH EXPORTS) ---
 # -----------------------------------------------------
 else: # Batch Analysis
     if uploaded_media:
@@ -188,9 +188,13 @@ else: # Batch Analysis
                     files_with_abnormalities += 1
                     total_detections_counter.update(detected_labels)
                     if latitude is not None and longitude is not None:
+                        # เก็บข้อมูลชื่อไฟล์ไปด้วยเพื่อใช้ใน KML description
                         for label in detected_labels:
                             abnormality_locations.append({
-                                "latitude": latitude, "longitude": longitude, "type": label
+                                "latitude": latitude, 
+                                "longitude": longitude, 
+                                "type": label,
+                                "filename": uploaded_file.name
                             })
                 all_results_data.append({
                     "File Name": uploaded_file.name,
@@ -205,6 +209,7 @@ else: # Batch Analysis
 
         progress_bar.empty()
 
+        # --- Display Results Section (เหมือนเดิม) ---
         st.header("📊 Analysis Report")
         col1, col2 = st.columns(2)
         col1.metric("Total Files Analyzed", f"{len(uploaded_files)}")
@@ -221,9 +226,79 @@ else: # Batch Analysis
             st.subheader("📍 Abnormality Location Map")
             map_df = pd.DataFrame(abnormality_locations)
             st.map(map_df, latitude='latitude', longitude='longitude', size=20)
+            
         st.markdown("---")
         st.subheader("📄 Detailed Results per File")
         df_results = pd.DataFrame(all_results_data)
         st.markdown(df_results.to_html(escape=False, index=False), unsafe_allow_html=True)
+        
+        # --- *** NEW: EXPORT SECTION *** ---
+        st.markdown("---")
+        st.subheader("⬇️ Export Results")
+        
+        # เตรียมข้อมูลสำหรับปุ่มดาวน์โหลด
+        df_export = df_results.copy()
+        # ลบคอลัมน์ HTML ที่ไม่จำเป็นสำหรับ Excel
+        if "Google Maps" in df_export.columns:
+            df_export = df_export.drop(columns=["Google Maps"])
+
+        # ใช้ Buffer ใน memory แทนการสร้างไฟล์จริง
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
+            df_export.to_excel(writer, index=False, sheet_name='AnalysisReport')
+        
+        excel_data = output.getvalue()
+
+        # สร้าง KML file ใน memory
+        kml_data = None
+        if abnormality_locations:
+            kml = simplekml.Kml(name="Floating Solar Abnormalities Report")
+            
+            # (Optional but recommended) สร้าง Style สำหรับแต่ละประเภทของความผิดปกติ
+            # เพื่อให้หมุดใน Google Earth มีสีหรือไอคอนต่างกัน
+            styles = {
+                "hotspot_cell": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff0000ff', scale=1.1)), # แดง
+                "pid_effect": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff00aaff', scale=1.1)), # ชมพู
+                "string_failure": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff00ffff', scale=1.1)), # เหลือง
+                "panel_offline": simplekml.Style(iconstyle=simplekml.IconStyle(color='ffff0000', scale=1.1)), # น้ำเงิน
+                # เพิ่มประเภทอื่น ๆ ตามโมเดลของคุณ
+            }
+
+            for loc in abnormality_locations:
+                pnt = kml.newpoint(name=loc['type'])
+                # KML ใช้ format (longitude, latitude)
+                pnt.coords = [(loc['longitude'], loc['latitude'])]
+                pnt.description = f"File: {loc['filename']}\nType: {loc['type']}\nLat: {loc['latitude']:.6f}, Lon: {loc['longitude']:.6f}"
+                
+                # กำหนด Style ให้กับหมุด
+                if loc['type'] in styles:
+                    pnt.style = styles[loc['type']]
+                    
+            kml_data = kml.kml()
+
+        # สร้างคอลัมน์สำหรับวางปุ่ม
+        dl_col1, dl_col2 = st.columns(2)
+
+        with dl_col1:
+            st.download_button(
+                label="📥 Download Report (.xlsx)",
+                data=excel_data,
+                file_name="solar_analysis_report.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True
+            )
+        
+        with dl_col2:
+            if kml_data: # แสดงปุ่มก็ต่อเมื่อมีข้อมูลตำแหน่งผิดปกติเท่านั้น
+                st.download_button(
+                    label="🌍 Download for Google Earth (.kml)",
+                    data=kml_data,
+                    file_name="abnormality_locations.kml",
+                    mime="application/vnd.google-earth.kml+xml",
+                    use_container_width=True
+                )
+            else:
+                st.button("🌍 Download for Google Earth (.kml)", disabled=True, use_container_width=True, help="No abnormality locations found to export.")
+
     else:
         st.info("Please upload images in the sidebar to begin batch analysis.")
