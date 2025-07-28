@@ -7,8 +7,8 @@ import pandas as pd
 from collections import Counter
 import exiftool
 import tempfile
-import cv2 # เพิ่มเข้ามาเพื่อใช้แปลงสีของภาพที่วิเคราะห์
-import numpy as np # เพิ่มเข้ามาเพื่อจัดการกับ image array
+import cv2
+import numpy as np
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
@@ -16,15 +16,9 @@ st.set_page_config(
     layout="wide"
 )
 
-# --- HELPER FUNCTIONS (คงเดิมเพราะเขียนมาดีแล้ว) ---
+# --- HELPER FUNCTIONS (No changes needed here) ---
 def get_gps_data(image_path):
-    """
-    Intelligently extracts GPS data by adapting to the execution environment.
-    Tries the system-wide ExifTool first (for Hugging Face), then falls back
-    to a local executable (for local Windows development).
-    """
     metadata = None
-    # --- Attempt 1: System-wide ExifTool (for Hugging Face / Linux) ---
     try:
         with exiftool.ExifToolHelper() as et:
             metadata = et.get_metadata(image_path)[0]
@@ -35,19 +29,15 @@ def get_gps_data(image_path):
                 with exiftool.ExifToolHelper(executable=local_executable) as et:
                     metadata = et.get_metadata(image_path)[0]
             else:
-                st.warning("System-wide ExifTool not found. Could not find local 'exiftool.exe' either.")
                 return None, None
-        except Exception as e:
-            st.warning(f"Local exiftool.exe failed to run: {e}")
+        except Exception:
             return None, None
-    except Exception as e:
-        st.warning(f"An unexpected error occurred while reading metadata: {e}")
+    except Exception:
         return None, None
 
     if not metadata:
         return None, None
 
-    # --- Parse the extracted metadata ---
     try:
         lat, lon = None, None
         if 'XMP:GPSLatitude' in metadata and 'XMP:GPSLongitude' in metadata:
@@ -64,18 +54,15 @@ def get_gps_data(image_path):
         return None, None
 
 def make_clickable_link(lat, lon):
-    """Creates a clickable Google Maps link for the DataFrame."""
     if lat is not None and lon is not None:
         url = f"https://www.google.com/maps?q={lat},{lon}"
         return f'<a href="{url}" target="_blank">Open Link</a>'
     return "N/A"
 
 def summarize_detections(results, model):
-    """Summarizes detections into a text string and a list of labels."""
     detections = results[0].boxes.data
     if len(detections) == 0:
         return "✅ No abnormalities detected", []
-
     labels = [model.names[int(det[5])] for det in detections]
     summary = Counter(labels)
     summary_text = "⚠️ " + ", ".join([f"{count} {label}" for label, count in summary.items()])
@@ -83,10 +70,8 @@ def summarize_detections(results, model):
 
 # --- MODEL LOADING ---
 MODEL_PATH = 'best.pt'
-
 @st.cache_resource
 def load_yolo_model(path):
-    """Loads and caches the YOLO model."""
     if not os.path.exists(path):
         return None
     try:
@@ -103,170 +88,142 @@ if not model:
 # --- UI & LAYOUT ---
 st.title("☀️ Floating Solar Abnormality Analysis")
 
-# --- Sidebar for Settings ---
 with st.sidebar:
     st.header("⚙️ Analysis Settings")
-    
-    # *** NEW: MODE SELECTION ***
     analysis_mode = st.radio(
         "Select Analysis Mode",
         ('Single File Analysis', 'Batch Analysis (Multiple Files)'),
-        help="Choose 'Single File' for detailed view of one image, or 'Batch' to process many images and get a summary report."
+        help="Choose 'Single File' for detailed view, or 'Batch' to process many images for a summary report."
     )
     
-    # *** NEW: CONDITIONAL FILE UPLOADER ***
     if analysis_mode == 'Single File Analysis':
         uploaded_media = st.file_uploader(
-            "Upload a single thermal image",
-            type=["jpg", "jpeg", "png"],
-            accept_multiple_files=False
+            "Upload a single thermal image", type=["jpg", "jpeg", "png"], accept_multiple_files=False
         )
-    else: # Batch Analysis
+    else:
         uploaded_media = st.file_uploader(
-            "Upload thermal images",
-            type=["jpg", "jpeg", "png"],
-            accept_multiple_files=True
+            "Upload thermal images", type=["jpg", "jpeg", "png"], accept_multiple_files=True
         )
 
     confidence_threshold = st.slider(
-        "Confidence Threshold",
-        min_value=0.0, max_value=1.0, value=0.40, step=0.05
+        "Confidence Threshold", 0.0, 1.0, 0.40, 0.05
     )
     st.info("The AI will only show results with confidence higher than this value.")
 
-# --- MAIN LOGIC ---
+# --- MAIN LOGIC (REVISED FOR AUTO-ANALYSIS) ---
 
 # -----------------------------------------------------
-# --- MODE 1: SINGLE FILE ANALYSIS ---
+# --- MODE 1: SINGLE FILE ANALYSIS (AUTO-RUN) ---
 # -----------------------------------------------------
 if analysis_mode == 'Single File Analysis':
     if uploaded_media is not None:
         st.subheader("Single Image Analysis")
-        
-        # แสดงรูปภาพ Original และรูปภาพที่วิเคราะห์แล้วใน 2 คอลัมน์
         col1, col2 = st.columns(2)
         
         original_image = Image.open(uploaded_media)
         with col1:
-            st.image(original_image, caption=f"Original Image: {uploaded_media.name}", use_column_width=True)
+            st.image(original_image, caption=f"Original Image: {uploaded_media.name}", use_container_width=True)
         
-        if st.button("🚀 Analyze Single Image", use_container_width=True):
+        # --- AUTO-ANALYSIS STARTS HERE (NO BUTTON) ---
+        with col2:
             with st.spinner("Analyzing..."):
-                # Run AI model
                 ai_results = model(original_image, conf=confidence_threshold, verbose=False)
-                
-                # Plot the results on the image
-                # results[0].plot() returns a BGR numpy array
                 analyzed_image_bgr = ai_results[0].plot() 
-                # Convert from BGR to RGB for Streamlit display
                 analyzed_image_rgb = cv2.cvtColor(analyzed_image_bgr, cv2.COLOR_BGR2RGB)
+                st.image(analyzed_image_rgb, caption="Analyzed Image", use_container_width=True)
 
-                with col2:
-                    st.image(analyzed_image_rgb, caption="Analyzed Image", use_column_width=True)
-
-                # Display summary text below the images
-                st.markdown("---")
-                summary_text, _ = summarize_detections(ai_results, model)
-                st.header(f"Analysis Result: {summary_text}")
-                
-                # Display GPS data
-                st.markdown("#### Geolocation Data")
-                with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_media.name)[1]) as tmp:
-                    tmp.write(uploaded_media.getbuffer())
-                    temp_path = tmp.name
-                
-                latitude, longitude = get_gps_data(temp_path)
-                if latitude is not None and longitude is not None:
-                    st.success(f"📍 GPS Found: [Lat: {latitude:.6f}, Lon: {longitude:.6f}]({make_clickable_link(latitude, longitude).split('href=')[1].split(' ')[0][1:-1]})")
-                    map_df = pd.DataFrame([{"latitude": latitude, "longitude": longitude}])
-                    st.map(map_df, zoom=15)
-                else:
-                    st.warning("Could not extract GPS data from this image.")
-                
-                # Cleanup temp file
-                os.remove(temp_path)
-
+        st.markdown("---")
+        summary_text, _ = summarize_detections(ai_results, model)
+        st.header(f"Analysis Result: {summary_text}")
+        
+        st.markdown("#### Geolocation Data")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_media.name)[1]) as tmp:
+            tmp.write(uploaded_media.getbuffer())
+            temp_path = tmp.name
+        
+        latitude, longitude = get_gps_data(temp_path)
+        if latitude is not None and longitude is not None:
+            map_link_url = make_clickable_link(latitude, longitude).split('href="')[1].split('"')[0]
+            st.success(f"📍 GPS Found: [Lat: {latitude:.6f}, Lon: {longitude:.6f}]({map_link_url})")
+            map_df = pd.DataFrame([{"latitude": latitude, "longitude": longitude}])
+            st.map(map_df, zoom=15)
+        else:
+            st.warning("Could not extract GPS data from this image.")
+        
+        os.remove(temp_path)
     else:
         st.info("Please upload a single image in the sidebar to begin.")
 
 # -----------------------------------------------------
-# --- MODE 2: BATCH ANALYSIS (MULTIPLE FILES) ---
+# --- MODE 2: BATCH ANALYSIS (AUTO-RUN) ---
 # -----------------------------------------------------
 else: # Batch Analysis
     if uploaded_media:
-        if st.button(f"🚀 Analyze {len(uploaded_media)} Image(s)", use_container_width=True):
-            # --- Initialization --- (This is your original, excellent batch logic)
-            all_results_data = []
-            abnormality_locations = []
-            total_detections_counter = Counter()
-            files_with_abnormalities = 0
+        # --- AUTO-ANALYSIS STARTS HERE (NO BUTTON) ---
+        all_results_data = []
+        abnormality_locations = []
+        total_detections_counter = Counter()
+        files_with_abnormalities = 0
 
-            progress_bar = st.progress(0, text="Starting analysis...")
-            
-            uploaded_files = uploaded_media # Rename for consistency with original code
+        progress_bar = st.progress(0, text="Starting analysis...")
+        
+        uploaded_files = uploaded_media
 
-            for i, uploaded_file in enumerate(uploaded_files):
-                progress_text = f"Processing: {uploaded_file.name} ({i + 1}/{len(uploaded_files)})"
-                progress_bar.progress((i + 1) / len(uploaded_files), text=progress_text)
+        for i, uploaded_file in enumerate(uploaded_files):
+            progress_text = f"Processing: {uploaded_file.name} ({i + 1}/{len(uploaded_files)})"
+            progress_bar.progress((i + 1) / len(uploaded_files), text=progress_text)
 
-                image = Image.open(uploaded_file)
-                temp_path = None
+            image = Image.open(uploaded_file)
+            temp_path = None
+            try:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_file.name)[1]) as tmp:
+                    tmp.write(uploaded_file.getbuffer())
+                    temp_path = tmp.name
 
-                try:
-                    with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_file.name)[1]) as tmp:
-                        tmp.write(uploaded_file.getbuffer())
-                        temp_path = tmp.name
+                latitude, longitude = get_gps_data(temp_path)
+                ai_results = model(image, conf=confidence_threshold, verbose=False)
+                summary_text, detected_labels = summarize_detections(ai_results, model)
 
-                    latitude, longitude = get_gps_data(temp_path)
-                    ai_results = model(image, conf=confidence_threshold, verbose=False)
-                    summary_text, detected_labels = summarize_detections(ai_results, model)
+                if detected_labels:
+                    files_with_abnormalities += 1
+                    total_detections_counter.update(detected_labels)
+                    if latitude is not None and longitude is not None:
+                        for label in detected_labels:
+                            abnormality_locations.append({
+                                "latitude": latitude, "longitude": longitude, "type": label
+                            })
+                all_results_data.append({
+                    "File Name": uploaded_file.name,
+                    "Result": summary_text,
+                    "Latitude": f"{latitude:.6f}" if latitude is not None else "N/A",
+                    "Longitude": f"{longitude:.6f}" if longitude is not None else "N/A",
+                    "Google Maps": make_clickable_link(latitude, longitude)
+                })
+            finally:
+                if temp_path and os.path.exists(temp_path):
+                    os.remove(temp_path)
 
-                    if detected_labels:
-                        files_with_abnormalities += 1
-                        total_detections_counter.update(detected_labels)
-                        if latitude is not None and longitude is not None:
-                            for label in detected_labels:
-                                abnormality_locations.append({
-                                    "latitude": latitude, "longitude": longitude, "type": label
-                                })
+        progress_bar.empty()
 
-                    all_results_data.append({
-                        "File Name": uploaded_file.name,
-                        "Result": summary_text,
-                        "Latitude": f"{latitude:.6f}" if latitude is not None else "N/A",
-                        "Longitude": f"{longitude:.6f}" if longitude is not None else "N/A",
-                        "Google Maps": make_clickable_link(latitude, longitude)
-                    })
-                finally:
-                    if temp_path and os.path.exists(temp_path):
-                        os.remove(temp_path)
+        st.header("📊 Analysis Report")
+        col1, col2 = st.columns(2)
+        col1.metric("Total Files Analyzed", f"{len(uploaded_files)}")
+        col2.metric("Files with Abnormalities", f"{files_with_abnormalities}")
 
-            progress_bar.empty()
-
-            # --- Display Results Section ---
-            st.header("📊 Analysis Report")
-
-            col1, col2 = st.columns(2)
-            col1.metric("Total Files Analyzed", f"{len(uploaded_files)}")
-            col2.metric("Files with Abnormalities", f"{files_with_abnormalities}")
-
-            if total_detections_counter:
-                st.markdown("#### Total Abnormalities by Type")
-                metric_cols = st.columns(len(total_detections_counter))
-                for i, (name, count) in enumerate(total_detections_counter.items()):
-                    with metric_cols[i]:
-                        st.metric(label=name, value=f"{count} points")
-
-            if abnormality_locations:
-                st.markdown("---")
-                st.subheader("📍 Abnormality Location Map")
-                map_df = pd.DataFrame(abnormality_locations)
-                st.map(map_df, latitude='latitude', longitude='longitude', size=20)
-                st.info("Each pin represents an abnormality found. The pin is placed at the GPS location of the image file.")
-
+        if total_detections_counter:
+            st.markdown("#### Total Abnormalities by Type")
+            metric_cols = st.columns(len(total_detections_counter))
+            for i, (name, count) in enumerate(total_detections_counter.items()):
+                with metric_cols[i]:
+                    st.metric(label=name, value=f"{count} points")
+        if abnormality_locations:
             st.markdown("---")
-            st.subheader("📄 Detailed Results per File")
-            df_results = pd.DataFrame(all_results_data)
-            st.markdown(df_results.to_html(escape=False, index=False), unsafe_allow_html=True)
+            st.subheader("📍 Abnormality Location Map")
+            map_df = pd.DataFrame(abnormality_locations)
+            st.map(map_df, latitude='latitude', longitude='longitude', size=20)
+        st.markdown("---")
+        st.subheader("📄 Detailed Results per File")
+        df_results = pd.DataFrame(all_results_data)
+        st.markdown(df_results.to_html(escape=False, index=False), unsafe_allow_html=True)
     else:
         st.info("Please upload images in the sidebar to begin batch analysis.")
