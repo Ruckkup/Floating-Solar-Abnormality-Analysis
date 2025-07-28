@@ -95,7 +95,7 @@ with st.sidebar:
     analysis_mode = st.radio(
         "Select Analysis Mode",
         ('Single File Analysis', 'Multiple Files Analysis'),
-        help="Choose 'Single File' for detailed view, or 'Multi' to process many images for a summary report."
+        help="Choose 'Single File' for detailed view, or 'Multiple Files' to process many images for a summary report."
     )
     
     if analysis_mode == 'Single File Analysis':
@@ -259,7 +259,7 @@ else: # Batch Analysis
             # สร้าง Style สำหรับแต่ละประเภทของความผิดปกติ เพื่อให้หมุดใน Google Earth มีสีต่างกัน
             # KML Color format is AABBGGRR (Alpha, Blue, Green, Red) in Hex
             styles = {
-                "Hot spot": simplekml.Style(iconstyle=simplekml.IconStyle(color='ffa500', scale=1.2)), # สีแดง (ff Red, 00 Green, 00 Blue)
+                "Hot spot": simplekml.Style(iconstyle=simplekml.IconStyle(color='ffa500ff', scale=1.2)), # สีแดง (ff Red, 00 Green, 00 Blue)
                 "Bypass diode": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff00ffff', scale=1.2)), # สีเหลือง (ff Red, ff Green, 00 Blue)
                 # --- คุณสามารถเพิ่ม Style สำหรับ Class อื่นๆ ของคุณได้ที่นี่ ---
                 # "ClassNameFromModel": simplekml.Style(iconstyle=simplekml.IconStyle(color='AABBGGRR', scale=1.2)),
