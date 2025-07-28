@@ -5,3 +5,8 @@ Pillow
 folium
 streamlit-folium
 PyExifTool
+opencv-python-headless
+numpy
+simplekml
+xlsxwriter
+openpyxl
