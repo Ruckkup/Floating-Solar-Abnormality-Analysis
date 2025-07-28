@@ -94,8 +94,8 @@ with st.sidebar:
     st.header("⚙️ Analysis Settings")
     analysis_mode = st.radio(
         "Select Analysis Mode",
-        ('Single File Analysis', 'Batch Analysis (Multiple Files)'),
-        help="Choose 'Single File' for detailed view, or 'Batch' to process many images for a summary report."
+        ('Single File Analysis', 'Multiple Files Analysis'),
+        help="Choose 'Single File' for detailed view, or 'Multi' to process many images for a summary report."
     )
     
     if analysis_mode == 'Single File Analysis':
@@ -256,25 +256,24 @@ else: # Batch Analysis
         if abnormality_locations:
             kml = simplekml.Kml(name="Floating Solar Abnormalities Report")
             
-            # (Optional but recommended) สร้าง Style สำหรับแต่ละประเภทของความผิดปกติ
-            # เพื่อให้หมุดใน Google Earth มีสีหรือไอคอนต่างกัน
+            # สร้าง Style สำหรับแต่ละประเภทของความผิดปกติ เพื่อให้หมุดใน Google Earth มีสีต่างกัน
+            # KML Color format is AABBGGRR (Alpha, Blue, Green, Red) in Hex
             styles = {
-                "hotspot_cell": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff0000ff', scale=1.1)), # แดง
-                "pid_effect": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff00aaff', scale=1.1)), # ชมพู
-                "string_failure": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff00ffff', scale=1.1)), # เหลือง
-                "panel_offline": simplekml.Style(iconstyle=simplekml.IconStyle(color='ffff0000', scale=1.1)), # น้ำเงิน
-                # เพิ่มประเภทอื่น ๆ ตามโมเดลของคุณ
+                "Hot spot": simplekml.Style(iconstyle=simplekml.IconStyle(color='ffa500', scale=1.2)), # สีแดง (ff Red, 00 Green, 00 Blue)
+                "Bypass diode": simplekml.Style(iconstyle=simplekml.IconStyle(color='ff00ffff', scale=1.2)), # สีเหลือง (ff Red, ff Green, 00 Blue)
+                # --- คุณสามารถเพิ่ม Style สำหรับ Class อื่นๆ ของคุณได้ที่นี่ ---
+                # "ClassNameFromModel": simplekml.Style(iconstyle=simplekml.IconStyle(color='AABBGGRR', scale=1.2)),
             }
+            # Style สำหรับหมุดที่ไม่ตรงกับเงื่อนไขข้างบน
+            default_style = simplekml.Style(iconstyle=simplekml.IconStyle(color='ffffffff', scale=1.0)) # สีขาว
 
             for loc in abnormality_locations:
                 pnt = kml.newpoint(name=loc['type'])
-                # KML ใช้ format (longitude, latitude)
                 pnt.coords = [(loc['longitude'], loc['latitude'])]
                 pnt.description = f"File: {loc['filename']}\nType: {loc['type']}\nLat: {loc['latitude']:.6f}, Lon: {loc['longitude']:.6f}"
                 
-                # กำหนด Style ให้กับหมุด
-                if loc['type'] in styles:
-                    pnt.style = styles[loc['type']]
+                # กำหนด Style ให้กับหมุด โดยใช้ default ถ้าไม่พบใน styles dictionary
+                pnt.style = styles.get(loc['type'], default_style)
                     
             kml_data = kml.kml()
 
