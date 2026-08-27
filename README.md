@@ -2,7 +2,7 @@
 title: Floating Solar Thermal Analysis
 emoji: ☀️
 colorFrom: yellow
-colorTo: orange
+colorTo: red
 sdk: streamlit
 app_file: app.py
 app_port: 8501
@@ -13,7 +13,7 @@ tags:
   - thermal
   - anomaly-detection
 pinned: false
-short_description: AI-powered floating solar panel anomaly detection from thermal images
+short_description: Detect anomalies on floating solar panels via thermal images
 license: mit
 ---
 
